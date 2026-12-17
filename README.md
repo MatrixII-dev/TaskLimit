@@ -1,43 +1,43 @@
 # TaskLimit
 
-> 一个基于 C# 的 Windows 进程限速工具：把指定进程的 CPU 占用压到极低，同时保证进程存活。
+> A C# command-line tool for Windows that throttles a target process's CPU usage to near zero while keeping it alive.
 
-TaskLimit 通过 **Job Object CPU 硬上限、EcoQoS 能效节流、IO 优先级降级、CPU 亲和性绑定、进程优先级下调** 等多种手段，将目标进程的资源占用压制到接近“冻结”的状态，但不会终止它。命令行语法刻意与 `taskkill` 保持一致，方便替代或配合使用。
+TaskLimit combines **Job Object CPU hard cap, EcoQoS power throttling, IO priority demotion, CPU affinity binding, and process priority reduction** to push a target process into an almost "frozen" state without terminating it. The command-line syntax deliberately mirrors `taskkill`, so it can be used as a drop-in replacement or alongside it.
 
-> ⚠️ 本工具会修改目标进程的运行状态，请勿对关键系统进程使用（默认已内置拦截）。
-
----
-
-## 特性
-
-- 🎯 **多手段叠加限速**：Job Object 硬上限 + EcoQoS + IO 优先级 + 亲和性 + 优先级，逐层压制。
-- 🧊 **只限不杀**：目标进程始终存活，适合后台保活、临时让出资源的场景。
-- 🔁 **可逆**：所有改动均记录到本地状态文件，支持一键还原。
-- 🖥️ **taskkill 兼容语法**：`/F`、`/IM`、`/PID`、`/T` 等参数可直接沿用。
-- 🛡️ **关键进程保护**：默认拒绝对 `lsass`、`csrss`、`svchost` 等系统进程操作。
-- 🌐 **通配符匹配**：`/IM chrome*` 可一次命中多个进程。
-- 📝 **中文输出不乱码**：自动识别控制台代码页，重定向时使用 UTF-8。
-- 🧹 **守护进程自动脱离**：不阻塞调用方 shell，脚本里调用也干净。
+> ⚠️ This tool modifies the runtime state of target processes. Do not use it on critical system processes (blocked by default).
 
 ---
 
-## 环境要求
+## Features
+
+- 🎯 **Layered throttling**: Job Object hard cap + EcoQoS + IO priority + affinity + priority, applied in sequence.
+- 🧊 **Throttle, never kill**: The target process stays alive — ideal for background keep-alive or temporarily yielding resources.
+- 🔁 **Reversible**: All changes are recorded in local state files and can be restored with a single command.
+- 🖥️ **taskkill-compatible syntax**: `/F`, `/IM`, `/PID`, `/T` work as expected.
+- 🛡️ **Critical process protection**: Refuses to touch `lsass`, `csrss`, `svchost`, etc. by default.
+- 🌐 **Wildcard matching**: `/IM chrome*` hits multiple processes at once.
+- 📝 **Correct Chinese output**: Auto-detects console code page; uses UTF-8 when redirected.
+- 🧹 **Detached guard process**: Does not block the calling shell, safe to invoke from scripts.
+
+---
+
+## Requirements
 
 - Windows 10 / Windows 11
-- .NET Framework 4.x 或对应版本的 .NET 运行时
-- 修改系统级进程或高权限进程时，需要**管理员权限**
+- .NET Framework 4.x or a compatible .NET runtime
+- **Administrator privileges** required for system-level or high-privilege processes
 
 ---
 
-## 编译
+## Build
 
-若仓库内只有源码 `tasklimit.cs`，可用 `csc` 直接编译：
+If only `tasklimit.cs` is present, compile directly with `csc`:
 
 ```bat
 csc /optimize+ /out:tasklimit.exe tasklimit.cs
 ```
 
-或用 .NET SDK 新建控制台项目后放入源码编译：
+Or create a console project with the .NET SDK and build:
 
 ```bat
 dotnet build -c Release
@@ -45,15 +45,15 @@ dotnet build -c Release
 
 ---
 
-## 使用方法
+## Usage
 
-### 查看帮助
+### Show help
 
 ```bat
 tasklimit /?
 ```
 
-### 限制进程
+### Throttle a process
 
 ```bat
 tasklimit /F /IM notepad.exe
@@ -61,7 +61,7 @@ tasklimit /PID 1234 /CPU 0.5
 tasklimit /IM chrome.exe /AFFINITY one /PRIORITY idle
 ```
 
-### 解除限制并还原
+### Restore
 
 ```bat
 tasklimit /R /IM notepad.exe
@@ -69,9 +69,9 @@ tasklimit /R /PID 1234
 tasklimit /R
 ```
 
-不带 `/IM` 或 `/PID` 时，`/R` 会还原**全部**受管进程。
+Without `/IM` or `/PID`, `/R` restores **all** managed processes.
 
-### 查看状态
+### Check status
 
 ```bat
 tasklimit /STATUS
@@ -79,63 +79,63 @@ tasklimit /STATUS
 
 ---
 
-## 参数说明
+## Parameters
 
-| 参数 | 说明 |
+| Parameter | Description |
 | --- | --- |
-| `/IM <name>` | 目标映像名，可带或不带 `.exe`，支持 `*` 和 `?` 通配 |
-| `/PID <n>` | 目标进程 ID，优先于 `/IM` |
-| `/F` | 强制（taskkill 兼容，可省略，本工具默认即最强限制） |
-| `/CPU <n>` | Job Object CPU 硬上限，整机百分比 `0.01-100`，默认 `1` |
-| `/AFFINITY` | `one`（默认）\| `half` \| `none` |
-| `/PRIORITY` | `idle`（默认）\| `below` \| `normal` |
-| `/NOJOB` | 不使用 Job Object 硬上限 |
-| `/NOECOQOS` | 不施加 EcoQoS 能效节流 |
-| `/NOLOWIO` | 不降低 IO 优先级 |
-| `/ALLOWCRITICAL` | 允许处理关键系统进程（默认拒绝） |
-| `/R` | 解除限制并还原（`/RESTORE`、`/UNDO`、`/REMOVE` 亦可） |
-| `/STATUS` | 查看受管进程与当前占用（`/LIST` 亦可） |
-| `/?` | 显示帮助 |
+| `/IM <name>` | Target image name, with or without `.exe`; supports `*` and `?` wildcards |
+| `/PID <n>` | Target process ID; takes precedence over `/IM` |
+| `/F` | Force (taskkill-compatible, optional; this tool always applies maximum throttling) |
+| `/CPU <n>` | Job Object CPU hard cap as a percentage of total machine CPU, `0.01-100`, default `1` |
+| `/AFFINITY` | `one` (default) \| `half` \| `none` |
+| `/PRIORITY` | `idle` (default) \| `below` \| `normal` |
+| `/NOJOB` | Skip the Job Object hard cap |
+| `/NOECOQOS` | Skip EcoQoS power throttling |
+| `/NOLOWIO` | Skip IO priority demotion |
+| `/ALLOWCRITICAL` | Allow operating on critical system processes (denied by default) |
+| `/R` | Restore (aliases: `/RESTORE`, `/UNDO`, `/REMOVE`) |
+| `/STATUS` | Show managed processes and current usage (alias: `/LIST`) |
+| `/?` | Show help |
 
 ---
 
-## 工作原理
+## How It Works
 
-TaskLimit 对每个目标进程依次施加以下手段，任一步骤失败都会记录告警但不中断整体流程：
+For each target process, TaskLimit applies the following measures in order. Any failure is logged as a warning but does not abort the whole operation:
 
-1. **CPU 亲和性绑定**：将进程绑定到单个或半数逻辑核心（`/AFFINITY`）。
-2. **进程优先级下调**：默认降至 `IDLE_PRIORITY_CLASS`（`/PRIORITY`）。
-3. **EcoQoS 能效节流**：通过 `SetProcessInformation` 启用电源节流。
-4. **IO 优先级降级**：通过 `NtSetInformationProcess` 设为 `VeryLow`。
-5. **Job Object CPU 硬上限**：由独立守护进程持有 Job 句柄，按 `/CPU` 设定硬性封顶。
+1. **CPU affinity binding**: Bind the process to a single logical core or half of them (`/AFFINITY`).
+2. **Priority reduction**: Lower to `IDLE_PRIORITY_CLASS` by default (`/PRIORITY`).
+3. **EcoQoS throttling**: Enable power throttling via `SetProcessInformation`.
+4. **IO priority demotion**: Set to `VeryLow` via `NtSetInformationProcess`.
+5. **Job Object CPU hard cap**: A separate guard process holds the Job handle and enforces the cap specified by `/CPU`.
 
-其中第 5 步需要一个**守护进程**维持 Job 句柄存活，因此主程序会以 `/_guard` 模式另起一个自身实例，并通过状态文件与停止文件与主进程通信。
-
----
-
-## 状态与还原机制
-
-- 状态文件保存在 `%LOCALAPPDATA%\TaskLimit\pid_<PID>.json`。
-- 记录内容包括：原始优先级、原始亲和性、施加的限制参数、守护进程 PID、停止文件路径、施加时间等。
-- `/R` 会先通知守护进程退出以解除 Job 上限，再逐项还原亲和性、优先级、EcoQoS、IO 优先级，最后删除状态文件。
-- 若目标进程已退出，`/R` 仅清理记录。
+Step 5 requires a **guard process** to keep the Job handle alive. The main program therefore spawns another instance of itself in `/_guard` mode, communicating through a state file and a stop file.
 
 ---
 
-## 关键进程保护
+## State & Restore
 
-以下进程默认被拒绝处理，除非显式传入 `/ALLOWCRITICAL`：
+- State files are stored at `%LOCALAPPDATA%\TaskLimit\pid_<PID>.json`.
+- Each record contains: original priority, original affinity, applied parameters, guard PID, stop file path, timestamp, etc.
+- `/R` first signals the guard process to exit (releasing the Job cap), then restores affinity, priority, EcoQoS, and IO priority one by one, and finally deletes the state file.
+- If the target process has already exited, `/R` simply cleans up the record.
+
+---
+
+## Critical Process Protection
+
+The following processes are refused unless `/ALLOWCRITICAL` is explicitly passed:
 
 ```
 system, idle, registry, memcompression, smss, csrss, wininit, winlogon,
 services, lsass, lsaiso, dwm, svchost, sihost, fontdrvhost, audiodg
 ```
 
-> 强烈不建议对上述进程使用 `/ALLOWCRITICAL`，可能导致系统不稳定甚至蓝屏。
+> Using `/ALLOWCRITICAL` on these processes is strongly discouraged — it may cause system instability or even a blue screen.
 
 ---
 
-## 输出示例
+## Sample Output
 
 ```
 [已限制] PID 4321 (notepad)：绑核 0x1 / 优先级→idle / EcoQoS 节能节流 / IO 优先级 VeryLow / Job CPU 硬上限 1%
@@ -151,38 +151,40 @@ PID 4321 (notepad)：CPU 约 0.03%（占整机）  Job上限=1%[存活]  施加�
            当前 CPU 占用约 0.50%（占整机）
 ```
 
----
-
-## 注意事项
-
-1. **需要管理员权限**的场景：目标进程以更高权限运行、系统级进程、跨会话进程。
-2. **Job Object 限制**：若目标进程已被其他 Job 管理且不允许嵌套，挂载可能失败，此时仅其余手段生效。
-3. **重复施加**：对同一进程再次执行限制时，会先停掉上一轮守护进程，避免多个 Job 上限叠加导致还原遗漏。
-4. **重启后失效**：进程重启后限制自然消失，状态文件会残留，可用 `/R` 清理。
-5. **不要滥用**：长期压制关键业务进程可能引发超时、看门狗重启等副作用。
+> Note: console messages are currently in Chinese; the sample above shows the raw output format.
 
 ---
 
-## 常见问题
+## Caveats
 
-### 提示“没有运行的任务匹配指定标准”？
-
-确认映像名拼写正确（可省略 `.exe`），或改用 `/PID` 指定。返回码为 `128`。
-
-### 提示“无法打开进程”？
-
-通常是权限不足。请以管理员身份运行终端后重试。
-
-### 限制后 CPU 仍不为 0？
-
-Job Object 硬上限是**整机百分比**，且系统调度存在粒度；`/CPU 0.01` 已是理论最低档，实际观测会有小幅波动。
-
-### 守护进程是什么？可以手动结束吗？
-
-守护进程是 TaskLimit 自身以 `/_guard` 模式启动的实例，负责持有 Job 句柄。手动结束后 Job 上限会随之解除，但状态文件仍存在，建议用 `/R` 正规还原。
+1. **Administrator privileges needed** when the target runs at higher privilege, is a system process, or lives in another session.
+2. **Job Object limits**: If the target is already inside another non-nestable Job, attaching may fail; other measures still apply.
+3. **Re-applying**: Running throttle again on the same process stops the previous guard first, preventing stacked Job caps and missed restores.
+4. **Lost after restart**: Throttling disappears when the process restarts; stale state files can be cleaned with `/R`.
+5. **Don't abuse it**: Long-term throttling of critical business processes may trigger timeouts or watchdog restarts.
 
 ---
 
-## 许可证
+## FAQ
 
-请参照仓库根目录的 `LICENSE` 文件。
+### "No running tasks match the specified criteria"?
+
+Check the image name spelling (`.exe` is optional), or use `/PID` instead. Exit code is `128`.
+
+### "Unable to open process"?
+
+Usually insufficient privileges. Re-run from an elevated terminal.
+
+### CPU usage isn't exactly 0 after throttling?
+
+The Job Object hard cap is a **percentage of total machine CPU**, and OS scheduling has granularity. `/CPU 0.01` is already the practical minimum; small fluctuations are expected.
+
+### What is the guard process? Can I kill it manually?
+
+The guard process is a TaskLimit instance launched in `/_guard` mode that holds the Job handle. Killing it releases the Job cap, but the state file remains — prefer `/R` for a clean restore.
+
+---
+
+## License
+
+See the `LICENSE` file in the repository root.
