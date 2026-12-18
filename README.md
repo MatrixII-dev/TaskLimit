@@ -7,7 +7,7 @@ TaskLimit combines **Job Object CPU hard cap, EcoQoS power throttling, IO priori
 > ⚠️ This tool modifies the runtime state of target processes. Do not use it on critical system processes (blocked by default).
 
 ---
-
+[Video](https://www.bilibili.com/video/BV1DvmZznEDH/)
 ## Features
 
 - 🎯 **Layered throttling**: Job Object hard cap + EcoQoS + IO priority + affinity + priority, applied in sequence.
